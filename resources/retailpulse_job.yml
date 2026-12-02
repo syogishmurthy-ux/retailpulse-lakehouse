@@ -1,0 +1,59 @@
+# The batch job: setup -> generate -> bronze -> silver -> gold, as a task graph (DAG).
+# No cluster is defined, so every task runs on serverless compute (the only option on Free Edition).
+resources:
+  jobs:
+    retailpulse_daily:
+      name: retailpulse-daily-${var.environment}
+      max_concurrent_runs: 1
+      tags:
+        project: retailpulse
+        environment: ${var.environment}
+
+      email_notifications:
+        on_failure:
+          - ${workspace.current_user.userName}
+
+      tasks:
+        - task_key: setup_catalog
+          notebook_task:
+            notebook_path: ../notebooks/01_setup_catalog.py
+            base_parameters:
+              environment: ${var.environment}
+
+        - task_key: generate_batch
+          depends_on:
+            - task_key: setup_catalog
+          notebook_task:
+            notebook_path: ../notebooks/02_generate_batch.py
+            base_parameters:
+              environment: ${var.environment}
+
+        - task_key: bronze_ingest
+          depends_on:
+            - task_key: generate_batch
+          max_retries: 1
+          notebook_task:
+            notebook_path: ../notebooks/03_bronze_autoloader.py
+            base_parameters:
+              environment: ${var.environment}
+
+        - task_key: silver_transform
+          depends_on:
+            - task_key: bronze_ingest
+          notebook_task:
+            notebook_path: ../notebooks/04_silver.py
+            base_parameters:
+              environment: ${var.environment}
+
+        - task_key: gold_build
+          depends_on:
+            - task_key: silver_transform
+          notebook_task:
+            notebook_path: ../notebooks/05_gold.sql
+            base_parameters:
+              catalog: ${var.catalog}
+
+      schedule:
+        quartz_cron_expression: "0 0 6 * * ?"
+        timezone_id: Asia/Kolkata
+        pause_status: PAUSED
