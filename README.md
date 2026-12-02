@@ -127,6 +127,7 @@ pytest -q
 |---|---|
 | [docs/project_overview.md](docs/project_overview.md) | the whole project on one page |
 | [docs/architecture.md](docs/architecture.md) | system design, decisions, tech debt |
+| [docs/data_model.md](docs/data_model.md) | ER diagrams: gold star schema, silver entities, serving tables |
 | [docs/data_mapping.md](docs/data_mapping.md) | field-by-field source → gold mapping |
 | [docs/onboarding_and_ownership.md](docs/onboarding_and_ownership.md) | a new engineer taking over: setup, runbook, ownership |
 | [docs/course.md](docs/course.md) | the Dec 2026 learning plan |

@@ -11,7 +11,7 @@ For an engineer joining the project and taking ownership. Read it top to bottom 
 4. The same model also exists on **dbt, BigQuery, Snowflake and Beam/Dataflow**, plus a local **Kafka + Debezium** CDC stack.
 5. Consumers: store ops, procurement, replenishment, data science (features), analysts (dashboard).
 
-Read next: [project_overview.md](project_overview.md) (10 min) → [architecture.md](architecture.md) (20 min) → [data_mapping.md](data_mapping.md) (as reference).
+Read next: [project_overview.md](project_overview.md) (10 min) → [architecture.md](architecture.md) (20 min) → [data_model.md](data_model.md) (15 min) → [data_mapping.md](data_mapping.md) (as reference).
 
 ## 2. Access checklist (day 1)
 

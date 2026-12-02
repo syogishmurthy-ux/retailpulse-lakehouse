@@ -68,6 +68,9 @@ flowchart LR
 
 ## 3. Layers and contracts
 
+Table-level ER diagrams: [data_model.md](data_model.md). Field-level rules: [data_mapping.md](data_mapping.md).
+
+
 | Layer | Contract | Write pattern | Rebuilt from |
 |---|---|---|---|
 | Landing | files exactly as sent (generator or Debezium bridge) | append files | sources |
