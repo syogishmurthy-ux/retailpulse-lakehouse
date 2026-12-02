@@ -1,0 +1,32 @@
+# Data contract: what consumers of silver.sales_events can rely on.
+# Producer (this pipeline) must keep it; breaking changes need a new version and a heads-up to consumers.
+dataset: silver.sales_events
+version: 1
+owner: data-engineering (Yogish S)
+consumers: [gold.fact_sales, dbt fct_sales, sales_5min_by_store]
+
+schema:
+  - {name: sale_event_id, type: string, nullable: false, unique: true}
+  - {name: store_id, type: string, nullable: false}
+  - {name: product_id, type: string, nullable: false}
+  - {name: quantity, type: int, nullable: false}
+  - {name: unit_price, type: decimal(10,2), nullable: false}
+  - {name: sales_amount, type: decimal(12,2), nullable: false}
+  - {name: event_time, type: timestamp, nullable: false}
+  - {name: sale_date, type: date, nullable: false}
+  - {name: payment_type, type: string, nullable: true}
+
+quality:
+  - {name: quantity_positive, sql: "quantity > 0", severity: critical}
+  - {name: amount_matches, sql: "sales_amount = quantity * unit_price", severity: critical}
+  - {name: payment_type_known, sql: "payment_type IN ('upi', 'card', 'cash')", severity: warning}
+
+freshness:
+  column: _ingested_at
+  max_age_hours: 26
+  severity: critical
+
+volume:
+  # Rows added in the last 24h compared with the average of the previous 7 days
+  max_deviation_percent: 50
+  severity: warning
