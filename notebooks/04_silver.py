@@ -47,7 +47,7 @@ spark.sql(f"""
 CREATE TABLE IF NOT EXISTS {silver}.sales_events (
   sale_event_id STRING, store_id STRING, product_id STRING, quantity INT,
   unit_price DECIMAL(10,2), sales_amount DECIMAL(12,2), event_time TIMESTAMP, sale_date DATE,
-  payment_type STRING, promo_code STRING, _ingested_at TIMESTAMP
+  payment_type STRING, promo_code STRING, loyalty_phone STRING, _ingested_at TIMESTAMP
 ) CLUSTER BY (sale_date, store_id)
 """)
 spark.sql(f"""
@@ -73,10 +73,13 @@ CREATE TABLE IF NOT EXISTS {silver}.product_history (
 # COMMAND ----------
 
 # Sales: standardise, quarantine bad rows, insert only events we have never seen
+# WITH SCHEMA EVOLUTION lets a new source column (loyalty_phone) be added to an existing table safely
 def upsert_sales_batch(batch_df, batch_id):
     batch_spark = batch_df.sparkSession
-    if "promo_code" not in batch_df.columns:
-        batch_df = batch_df.withColumn("promo_code", F.lit(None).cast("string"))
+    # Columns that older batches don't have yet arrive as nulls
+    for optional_column in ["promo_code", "loyalty_phone"]:
+        if optional_column not in batch_df.columns:
+            batch_df = batch_df.withColumn(optional_column, F.lit(None).cast("string"))
     valid_df, quarantined_df = split_valid_and_quarantined(standardise_sales_events(batch_df), SALES_QUALITY_RULES)
 
     (quarantined_df
@@ -87,11 +90,11 @@ def upsert_sales_batch(batch_df, batch_id):
     (valid_df
         .dropDuplicates(["sale_event_id"])
         .select("sale_event_id", "store_id", "product_id", "quantity", "unit_price", "sales_amount",
-                "event_time", "sale_date", "payment_type", "promo_code", "_ingested_at")
+                "event_time", "sale_date", "payment_type", "promo_code", "loyalty_phone", "_ingested_at")
         .createOrReplaceTempView("incoming_sales_events"))
 
     batch_spark.sql(f"""
-        MERGE INTO {silver}.sales_events AS target
+        MERGE WITH SCHEMA EVOLUTION INTO {silver}.sales_events AS target
         USING incoming_sales_events AS incoming
         ON target.sale_event_id = incoming.sale_event_id
         WHEN NOT MATCHED THEN INSERT *
