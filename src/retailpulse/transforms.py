@@ -132,3 +132,17 @@ def windowed_store_sales(sales_df: DataFrame, window_duration: str, watermark_de
             "revenue",
         )
     )
+
+
+# Demand-forecasting features per store x product x day: yesterday, same day last week, 7-day average
+def build_demand_features(daily_units_df: DataFrame) -> DataFrame:
+    history = Window.partitionBy("store_id", "product_id").orderBy("sale_date")
+    previous_seven_days = history.rowsBetween(-7, -1)
+    return (
+        daily_units_df
+        .withColumn("units_sold_previous_day", F.lag("units_sold", 1).over(history))
+        .withColumn("units_sold_same_day_last_week", F.lag("units_sold", 7).over(history))
+        .withColumn("average_units_previous_seven_days", F.round(F.avg("units_sold").over(previous_seven_days), 2))
+        .withColumn("day_of_week", F.dayofweek("sale_date"))
+        .withColumn("is_weekend", F.dayofweek("sale_date").isin(1, 7))
+    )
