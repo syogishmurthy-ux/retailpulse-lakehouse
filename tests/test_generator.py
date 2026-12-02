@@ -25,3 +25,13 @@ def test_same_seed_replays_the_same_history():
         first_batch = generate_batch(first_run, batch_time, batch_number)
         second_batch = generate_batch(second_run, batch_time, batch_number)
     assert first_batch == second_batch
+
+
+def test_some_sales_carry_a_loyalty_phone_number():
+    generator = RetailDataGenerator(seed=11)
+    batch_time = datetime(2026, 12, 1, tzinfo=timezone.utc)
+    generator.product_changes(batch_time, is_initial_load=True)
+    phones = [row["loyalty_phone"] for row in generator.sales_events(batch_time, batch_number=1, event_count=1000)]
+    share_with_phone = sum(phone is not None for phone in phones) / len(phones)
+    assert 0.2 < share_with_phone < 0.4
+    assert all(phone.startswith("+91 9") and len(phone) == 14 for phone in phones if phone)

@@ -15,6 +15,7 @@ schema:
   - {name: event_time, type: timestamp, nullable: false}
   - {name: sale_date, type: date, nullable: false}
   - {name: payment_type, type: string, nullable: true}
+  - {name: loyalty_phone, type: string, nullable: true, pii: true}
 
 quality:
   - {name: quantity_positive, sql: "quantity > 0", severity: critical}

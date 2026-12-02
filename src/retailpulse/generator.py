@@ -126,6 +126,8 @@ class RetailDataGenerator:
                 "unit_price": self.current_product_prices[product_id],
                 "event_time": event_time.isoformat(),
                 "payment_type": self.random.choice(["upi", "card", "cash"]),
+                # PII: about 30% of customers scan a loyalty card linked to their phone number
+                "loyalty_phone": f"+91 9{self.random.randint(100000000, 999999999)}" if self.random.random() < 0.3 else None,
             }
             # Schema drift: a new column appears from batch 4 onwards
             if batch_number >= 4:
