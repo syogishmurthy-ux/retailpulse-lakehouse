@@ -35,7 +35,11 @@ Details: [architecture.md](architecture.md) · field by field: [data_mapping.md]
 | Quality | rule-based quarantine, pipeline expectations, reconciliation queries |
 | Testing | pytest on local Spark, ruff |
 | Deployment | Databricks Asset Bundles, GitHub Actions, GitHub Environments |
-| Planned | Snowflake, BigQuery, Pub/Sub + Dataflow (Beam), Kafka + Debezium, Airflow, dbt |
+| Streaming and CDC | Kafka (Redpanda), Debezium, Spark windows + watermarks, Apache Beam on Dataflow, Pub/Sub |
+| Orchestration | Databricks Workflows, Airflow (daily + backfill) |
+| Modelling | Spark SQL, dbt (incremental, snapshots, tests) |
+| Other warehouses | BigQuery (partition/cluster, cost lab), Snowflake (Streams, Tasks, Dynamic Tables) |
+| Governance and ML | UC masks, row filters, tags, lineage; demand feature table with a baseline forecast |
 
 ## What makes it more than a tutorial project
 
@@ -61,11 +65,13 @@ Details: [architecture.md](architecture.md) · field by field: [data_mapping.md]
 
 | Milestone | Status |
 |---|---|
-| Repo, CI, 11 unit tests | ✅ |
-| Bronze / silver / gold notebooks | ✅ written, ⏳ first run in Databricks |
-| Lakeflow pipeline | ✅ written, ⏳ first run |
-| CD to 4 environments | ✅ written, ⏳ needs Databricks secrets in GitHub |
-| Performance, governance, Snowflake, BigQuery, Kafka/Airflow/dbt | ⏳ Levels 3–4 |
+| Repo, CI, 24 unit tests (+1 Beam test run separately) | ✅ |
+| Core notebooks 01–05, Lakeflow pipeline, bundle + CD | ✅ written, ⏳ first run in Databricks |
+| Performance, real-time, contracts, governance, features (06–10) | ✅ written, ⏳ first run |
+| Kafka + Debezium, Airflow, dbt (parsed), Beam (tested locally) | ✅ |
+| BigQuery and Snowflake SQL | ✅ written, ⏳ not yet executed |
+
+Taking over the project? Start with [onboarding_and_ownership.md](onboarding_and_ownership.md).
 
 ## Learning plan
 Dec 2 → 31, four self-paced levels: [course.md](course.md). Interview defence: [interview_prep.md](interview_prep.md).

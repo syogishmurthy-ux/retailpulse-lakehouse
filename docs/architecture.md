@@ -1,129 +1,153 @@
-# RetailPulse: architecture
+# RetailPulse: architecture (v2)
 
 ## 1. Context
 
 | Item | Value |
 |---|---|
 | Business | 25-store retail chain, ~200 products, 15 suppliers |
-| Consumers | Store ops (daily sales), procurement (supplier performance), replenishment (stockout risk) |
-| Freshness target | Batch every run of the job (scheduled daily at 06:00 IST, paused by default); the pipeline version can run continuously |
-| Platform | Databricks Free Edition (serverless), Unity Catalog, Delta Lake, GitHub Actions |
+| Consumers | store ops (daily sales), procurement (supplier performance), replenishment (stockout risk), data science (demand features), analysts (dashboard) |
+| Core platform | Databricks Free Edition (serverless), Unity Catalog, Delta Lake |
+| Also implemented on | BigQuery, Snowflake, Apache Beam / Dataflow, dbt |
+| Freshness | batch job daily 06:00 IST (paused by default); 5-minute windows for near-real-time |
 
-## 2. System diagram
-
-```mermaid
-flowchart TB
-    subgraph SRC["Sources (simulated by generator.py)"]
-        POS["POS tills<br/>sales_events"]
-        SUPP["Supplier portal<br/>shipment_updates"]
-        PIM["Product master<br/>product_changes (CDC)"]
-        REF["stores, suppliers"]
-    end
-
-    subgraph UC["Unity Catalog: retailpulse_{env}"]
-        subgraph L["landing (volume)"]
-            RAW[("raw/&lt;entity&gt;/*.json")]
-            CKP[("checkpoints/")]
-        end
-        subgraph B["bronze"]
-            B1[("stores · suppliers · product_changes<br/>sales_events · shipment_updates")]
-        end
-        subgraph S["silver"]
-            S1[("sales_events")]
-            S2[("shipments_current")]
-            S3[("product_history (SCD2)")]
-            S4[("stores · suppliers")]
-        end
-        subgraph O["ops"]
-            Q[("quarantine_sales_events")]
-        end
-        subgraph G["gold"]
-            DIM[("dim_date · dim_store<br/>dim_supplier · dim_product")]
-            FACT[("fact_sales")]
-            BIZ[("daily_store_sales<br/>supplier_delivery_performance<br/>inventory_stockout_risk")]
-        end
-    end
-
-    SRC -->|"02 generate"| RAW
-    RAW -->|"03 Auto Loader<br/>availableNow"| B1
-    B1 -->|"04 foreachBatch + MERGE"| S1 & S2 & S3 & S4
-    B1 -->|"failed rules"| Q
-    S1 & S2 & S3 & S4 -->|"05 CTE SQL"| DIM & FACT
-    DIM & FACT --> BIZ
-```
-
-## 3. Layers and their contracts
-
-| Layer | Contract | Write pattern | Can be rebuilt from |
-|---|---|---|---|
-| Landing | Files exactly as sources sent them | append files | the sources |
-| Bronze | One row per source record, no cleaning, plus `_ingested_at`, `_source_file`, `_rescued_data` | streaming append (Auto Loader) | landing |
-| Silver | Typed, validated, deduplicated, one row per business entity or version | MERGE (idempotent) | bronze |
-| Ops | Rejected rows with the rule names they failed | append | bronze |
-| Gold | Star schema + business tables, documented grain | full rebuild (`CREATE OR REPLACE`) | silver |
-
-## 4. Two implementations of the same flow
-
-| | Notebooks 01–05 (imperative) | `pipelines/retailpulse_pipeline.py` (declarative) |
-|---|---|---|
-| Purpose | Learn and show the mechanics | How you'd run it in production |
-| Ingestion | Auto Loader + own checkpoints | Streaming tables (checkpoints managed) |
-| Data quality | `split_valid_and_quarantined` → ops table | `@dp.expect_all_or_drop` (metrics in event log) |
-| Dedup | insert-only MERGE on `sale_event_id` | watermark 3 days + `dropDuplicatesWithinWatermark` |
-| SCD2 | staged-union MERGE | `create_auto_cdc_flow(stored_as_scd_type=2)` |
-| Gold | CTE SQL, full rebuild | materialized views (incremental refresh where possible) |
-| Output schema | `retailpulse_{env}.silver / gold` | `retailpulse_{env}.pipeline` |
-
-## 5. Environments and deployment
+## 2. End-to-end system
 
 ```mermaid
 flowchart LR
-    DEV_BR["feature branch"] -->|"PR + CI<br/>(ruff, pytest, bundle validate)"| MAIN["main"]
-    MAIN -->|"auto"| DEV["dev<br/>retailpulse_dev"]
-    DEV -->|"approval"| SIT["SIT<br/>retailpulse_sit<br/>+ end-to-end job run"]
-    SIT -->|"approval"| PRE["Pre-prod<br/>retailpulse_preprod"]
-    PRE -->|"approval"| PROD["Prod<br/>retailpulse_prod"]
+    subgraph SOURCES["Sources"]
+        GEN["generator.py<br/>(simulated POS, suppliers, product CDC)"]
+        PG[("Postgres<br/>products")]
+        POSK["pos_event_producer.py"]
+    end
+
+    subgraph STREAM["Streaming layer (local Docker)"]
+        DBZ["Debezium"]
+        KAFKA[("Redpanda / Kafka<br/>retailpulse.public.products<br/>pos.sales")]
+        BRIDGE["kafka_to_landing.py"]
+        LSPARK["local Spark<br/>windowed_sales_stream.py"]
+    end
+
+    subgraph DBX["Databricks · Unity Catalog · retailpulse_{env}"]
+        LAND[("landing volume")]
+        BRZ[("bronze")]
+        SLV[("silver")]
+        CHK{"contracts<br/>circuit breaker"}
+        GLD[("gold: star schema<br/>+ business tables")]
+        RT[("gold.sales_5min_by_store")]
+        FEAT[("gold.demand_features")]
+        GOV["governance:<br/>mask · row filter · tags"]
+        OPS[("ops: quarantine,<br/>data_quality_results,<br/>performance_results")]
+        DBT[("dbt_staging / dbt_gold<br/>/ dbt_snapshots")]
+        PIPE[("pipeline schema<br/>Lakeflow version")]
+        DASH["AI/BI dashboard"]
+    end
+
+    subgraph OTHER["Other platforms (same model)"]
+        BQ[("BigQuery")]
+        SF[("Snowflake")]
+        BEAM["Beam on Dataflow<br/>Pub/Sub → BigQuery"]
+    end
+
+    AF["Airflow<br/>daily + backfill DAGs"]
+
+    GEN --> LAND
+    PG --> DBZ --> KAFKA --> BRIDGE --> LAND
+    POSK --> KAFKA --> LSPARK
+    LAND -->|Auto Loader| BRZ --> SLV --> CHK --> GLD
+    BRZ --> OPS
+    SLV --> RT
+    GLD --> FEAT
+    GLD --> GOV
+    SLV --> DBT
+    LAND --> PIPE
+    GLD & OPS --> DASH
+    GEN -.->|cli.py files| BQ & SF
+    GEN -.->|publish_to_pubsub.py| BEAM --> BQ
+    AF -->|triggers job, runs checks, backfills| DBX
 ```
 
-- **Isolation:** one catalog per environment inside one Free Edition workspace. In a company each environment would be a separate workspace.
-- **Deployment unit:** the Asset Bundle (`databricks.yml` + `resources/`). The same commit is promoted; nothing is rebuilt per environment.
-- **Approvals:** GitHub Environments with required reviewers on `sit`, `preprod`, `prod`.
-- **Secrets:** `DATABRICKS_HOST`, `DATABRICKS_TOKEN` as GitHub repository secrets, never in code.
+## 3. Layers and contracts
 
-## 6. Orchestration (job `retailpulse-daily-{env}`)
+| Layer | Contract | Write pattern | Rebuilt from |
+|---|---|---|---|
+| Landing | files exactly as sent (generator or Debezium bridge) | append files | sources |
+| Bronze | one row per source record + `_ingested_at`, `_source_file`, `_rescued_data` | Auto Loader append | landing |
+| Silver | typed, validated, deduplicated, one row per entity / version; contract in `contracts/` | MERGE (idempotent, schema evolution) | bronze |
+| Ops | rejects, check results, perf numbers | append | n/a (audit) |
+| Gold | star schema + business tables; documented grain; no PII | full rebuild; real-time windows append | silver |
+| Features | store × product × day, primary key, point-in-time safe | overwrite | gold |
 
-`setup_catalog → generate_batch → bronze_ingest (1 retry) → silver_transform → gold_build`
+## 4. Job DAG (`retailpulse-daily-{env}`)
 
-Serverless compute, `max_concurrent_runs: 1` (prevents two runs from fighting over the same MERGE), and a failure email to the deployer.
+```mermaid
+flowchart LR
+    A[setup_catalog] --> B[generate_batch] --> C[bronze_ingest<br/>1 retry] --> D[silver_transform] --> E{validate_silver_contracts}
+    E -->|critical failure: job stops| X((stop))
+    E --> F[gold_build] --> G[apply_governance]
+    F --> H[build_demand_features]
+```
+
+Not in the job (run on demand): `06_performance_lab`, `07_realtime_windows`, the Lakeflow pipeline, dbt.
+
+## 5. Implementations of the same logic
+
+| Logic | Notebooks | Lakeflow | dbt | BigQuery | Snowflake | Beam |
+|---|---|---|---|---|---|---|
+| Dedup sales | insert-only MERGE | watermark + `dropDuplicatesWithinWatermark` | incremental merge on key | `SELECT DISTINCT` | Stream + MERGE | `DeduplicatePerKey` |
+| Product SCD2 | staged-union MERGE | AUTO CDC type 2 | snapshot (check) | self-join | dynamic table self-join | n/a |
+| Shipments latest | MERGE newest wins | AUTO CDC type 1 | n/a | MAX + join | n/a | n/a |
+| Data quality | quarantine + contracts | expectations | tests + freshness | WHERE filters | WHERE filters | FlatMap filter |
+| 5-min windows | notebook 07 (append) | n/a | n/a | n/a | n/a | fixed windows + late triggers |
+
+## 6. Environments and delivery
+
+```mermaid
+flowchart LR
+    BR["feature branch"] -->|"PR: ruff + pytest + bundle validate"| MAIN["main"]
+    MAIN -->|auto| DEV["dev"] -->|approval| SIT["SIT + full job run"] -->|approval| PRE["Pre-prod"] -->|approval| PROD["Prod"]
+```
+
+- One catalog per environment (`retailpulse_dev / _sit / _preprod / _prod`) in one Free Edition workspace.
+- Asset Bundle (`databricks.yml`, `resources/`) is the deployment unit; the same commit is promoted.
+- GitHub Environments hold the approval gates; `DATABRICKS_HOST` / `DATABRICKS_TOKEN` are repository secrets.
 
 ## 7. Key design decisions
 
-| # | Decision | Alternatives | Why |
-|---|---|---|---|
-| 1 | Medallion layers | Direct to gold | Replay from bronze after logic bugs; audit trail |
-| 2 | Insert-only MERGE for sales | Plain append | POS retries and replays must not double-count revenue |
-| 3 | "Newest `status_time` wins" for shipments | Last write wins | Updates arrive out of order |
-| 4 | SCD Type 2 for products | SCD1 | Sales must join to the price valid at the time of sale |
-| 5 | First product version stretched to 1900-01-01 | Drop or orphan early sales | Late sales before the first load still find a version; revenue reconciles |
-| 6 | Pure functions in `src/` | Logic inside notebooks | Unit-testable on local Spark in CI |
-| 7 | Liquid clustering (`CLUSTER BY`) | Hive partitioning, Z-order | No small-file problem at this size; keys can change later |
-| 8 | Trunk-based Git + promote the artifact | Branch per environment | One version of the code; no drift between envs |
-| 9 | Catalog per environment | Schema per environment | Grants and cleanup per environment are one statement |
+| # | Decision | Why |
+|---|---|---|
+| 1 | Medallion layers | replay from bronze after logic bugs; audit trail |
+| 2 | Insert-only MERGE for sales | POS retries must not double-count revenue |
+| 3 | Newest `status_time` wins for shipments | updates arrive out of order |
+| 4 | SCD2 products + point-in-time fact join | revenue at the price valid at the time of sale |
+| 5 | Contracts between silver and gold (circuit breaker) | bad data stops before consumers see it |
+| 6 | PII only in bronze/silver, masked; never in gold | data minimisation beats masking |
+| 7 | Governance re-applied after every gold build | `CREATE OR REPLACE` drops row filters |
+| 8 | Pure functions in `src/`, tested in CI | logic testable without Databricks |
+| 9 | Liquid clustering | no small-file problem, keys can change |
+| 10 | Log-based CDC (Debezium) over polling | catches deletes and every intermediate change |
+| 11 | At-least-once bridge + idempotent sink | simpler than exactly-once, same result |
+| 12 | Trunk-based Git, promote the artifact | no environment drift |
 
 ## 8. Non-functional
 
-| Concern | How it is handled |
+| Concern | Handling |
 |---|---|
-| Idempotency | Every silver write is a MERGE keyed on the business key; checkpoints stop files being re-read |
-| Late data | MERGE is order-independent; pipeline watermark 3 days |
-| Schema drift | Auto Loader `addNewColumns` + one automatic restart; `_rescued_data` for type mismatches |
-| Data quality | 4 rules on sales; rejects kept with reasons; silver-vs-gold revenue reconciliation in notebook 05 |
-| Observability | Job failure emails, quarantine row counts, pipeline event log |
-| Security | Unity Catalog grants (Level 3.6 adds row filters and column masks) |
-| Cost | Serverless only, job schedule paused by default, 2X-Small SQL warehouse |
+| Idempotency | MERGE on business keys, Auto Loader checkpoints, `COPY INTO` load history, per-day DELETE+INSERT backfills |
+| Late / out-of-order data | order-independent MERGE, sequence numbers, watermarks (Spark), allowed lateness (Beam) |
+| Schema drift | Auto Loader `addNewColumns`, `MERGE WITH SCHEMA EVOLUTION`, BigQuery `ALLOW_FIELD_ADDITION`, VARIANT in Snowflake |
+| Quality | quarantine, contracts (schema, nulls, uniqueness, rules, freshness, volume), reconciliation checks, dbt tests |
+| Observability | `ops.data_quality_results`, quarantine counts, job failure emails, Airflow failure callback, dashboard data-health tile |
+| Security | UC grants, column mask, region row filter, PII tags, lineage |
+| Performance | measured lab (skew, salting, broadcast, compaction, clustering) |
+| Cost | serverless, paused schedules, XSMALL Snowflake with auto-suspend, BigQuery dry runs, Dataflow cancel step |
 
-## 9. Known limits (backlog)
+## 9. Known limits (tech debt)
 
-- Silver product SCD2 keeps only the latest change per product **per micro-batch**; the AUTO CDC version keeps every change.
-- Gold is fully rebuilt each run; at scale it should be an incremental MERGE or materialized views.
-- Stock on hand assumes 150 opening units (no opening-stock feed).
+| Limit | Impact | Fix |
+|---|---|---|
+| Notebook SCD2 keeps the latest change per product per micro-batch | intermediate same-batch versions lost | use AUTO CDC version, or order within batch |
+| Gold fully rebuilt each run | slow at scale | incremental MERGE / materialized views (dbt `fct_sales` already incremental) |
+| Opening stock fixed at 150 | stock numbers are indicative | add an inventory snapshot feed |
+| `lag()` features count rows not days | wrong lags on zero-sale days | calendar spine |
+| Generator and Debezium both write `product_changes` | sequence clash if both used in one env | use one source per environment |
+| BigQuery and Snowflake SQL not yet executed | possible dialect fixes | run in trials, fix via `fix/` PRs |

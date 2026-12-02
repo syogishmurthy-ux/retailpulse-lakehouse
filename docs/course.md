@@ -93,7 +93,7 @@ Target pace: about 1.5 h on weekday evenings, 4 h on weekend days. If you miss a
 | 3.7 Cost | pay only for the cooks you actually use | serverless vs classic compute, warehouse sizing, auto-stop, photon, observability |
 | 3.8 Snowflake (start the trial here) | same shop, different building | warehouses, micro-partitions, Streams + Tasks, Dynamic Tables, Time Travel, zero-copy clone |
 
-The code for 3.5, 3.6 and 3.8 is built together in upcoming PRs.
+Code: 3.5 → `notebooks/06`, 3.6 → `notebooks/09`, 3.8 → `snowflake/`, data contracts → `notebooks/08`.
 
 ---
 
@@ -107,6 +107,8 @@ The code for 3.5, 3.6 and 3.8 is built together in upcoming PRs.
 | 4.4 Airflow + dbt (Docker) | orchestrate + model the same gold layer | the most common stack outside Databricks |
 | 4.5 System design | whiteboard RetailPulse at 100× scale | the L4 DE design round |
 | 4.6 Defend the project | answer `interview_prep.md` without notes | the "tell me about a project" round |
+
+Code: 4.1 → `bigquery/`, 4.2 → `beam/`, 4.3 → `local/`, 4.4 → `airflow/` + `dbt/`, 4.5 → `docs/system_design_1000_stores.md`. Bonus: real-time windows (`notebooks/07`) and ML features (`notebooks/10`).
 
 ---
 

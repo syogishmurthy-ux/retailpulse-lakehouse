@@ -1,7 +1,8 @@
 # RetailPulse: a retail and supply-chain lakehouse
 
 An end-to-end data platform for a 25-store retail chain, built on **Databricks (Free Edition)** with
-**Unity Catalog, Auto Loader, Delta Lake, Lakeflow Declarative Pipelines, Asset Bundles and GitHub Actions**.
+**Unity Catalog, Auto Loader, Delta Lake, Lakeflow Declarative Pipelines, Asset Bundles and GitHub Actions**,
+plus **Kafka + Debezium CDC, Airflow, dbt, BigQuery, Apache Beam / Dataflow and Snowflake** implementations of the same model.
 
 It answers three business questions:
 
@@ -106,8 +107,30 @@ pytest -q
 - [x] Bronze / Silver / Gold with notebooks
 - [x] Lakeflow pipeline with expectations and AUTO CDC
 - [x] CI (tests on every PR) and CD (4 environments with approvals)
-- [ ] Performance lab: skew, salting, broadcast joins, AQE, liquid clustering
-- [ ] Governance: grants, row filters, column masks, lineage
-- [ ] Snowflake: same gold model with Streams, Tasks, Dynamic Tables
-- [ ] BigQuery + Pub/Sub + Dataflow (Apache Beam)
-- [ ] Local stack: Kafka (Redpanda), Debezium CDC from Postgres, Airflow, dbt
+- [x] Performance lab: skew, salting, broadcast joins, AQE, small files, liquid clustering (`notebooks/06`)
+- [x] Real CDC: Postgres → Debezium → Kafka → Databricks (`local/`)
+- [x] Real-time 5-minute windows with watermarks (`notebooks/07`, `local/streaming`)
+- [x] Airflow: daily DAG with data checks, idempotent backfill DAG (`airflow/`)
+- [x] dbt: staging, incremental marts, snapshot, tests (`dbt/`)
+- [x] Data contracts + monitoring with a circuit breaker (`contracts/`, `notebooks/08`)
+- [x] Governance: PII masking, row filters, tags, lineage (`notebooks/09`)
+- [x] BigQuery: partitioning, clustering, cost lab (`bigquery/`)
+- [x] Apache Beam / Dataflow streaming (`beam/`)
+- [x] Snowflake: Streams, Tasks, Dynamic Tables, Time Travel (`snowflake/`)
+- [x] Demand feature table + baseline forecast + dashboard (`notebooks/10`, `dashboards/`)
+- [ ] Run BigQuery and Snowflake SQL end to end in the trials
+- [ ] Incremental gold, calendar spine for features (see architecture §9)
+
+## Documentation
+
+| Doc | For |
+|---|---|
+| [docs/project_overview.md](docs/project_overview.md) | the whole project on one page |
+| [docs/architecture.md](docs/architecture.md) | system design, decisions, tech debt |
+| [docs/data_mapping.md](docs/data_mapping.md) | field-by-field source → gold mapping |
+| [docs/onboarding_and_ownership.md](docs/onboarding_and_ownership.md) | a new engineer taking over: setup, runbook, ownership |
+| [docs/course.md](docs/course.md) | the Dec 2026 learning plan |
+| [docs/git_workflow.md](docs/git_workflow.md) | branches, PRs, CI/CD, approvals |
+| [docs/system_design_1000_stores.md](docs/system_design_1000_stores.md) | interview system-design practice |
+| [docs/interview_prep.md](docs/interview_prep.md) | defend the project |
+| [docs/local_stack.md](docs/local_stack.md), [docs/airflow.md](docs/airflow.md), `dbt/`, `bigquery/`, `snowflake/`, `beam/` READMEs | per-module lessons |
