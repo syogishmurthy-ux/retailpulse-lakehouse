@@ -1,0 +1,15 @@
+# The declarative version of the same flow, as a serverless Lakeflow pipeline.
+# Tables land in <catalog>.pipeline so they never collide with the notebook-built tables.
+resources:
+  pipelines:
+    retailpulse_pipeline:
+      name: retailpulse-pipeline-${var.environment}
+      serverless: true
+      catalog: ${var.catalog}
+      schema: pipeline
+      continuous: false
+      libraries:
+        - file:
+            path: ../pipelines/retailpulse_pipeline.py
+      configuration:
+        retailpulse.landing_path: /Volumes/${var.catalog}/landing/raw
