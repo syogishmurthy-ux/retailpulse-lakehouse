@@ -110,3 +110,25 @@ def add_days_of_cover(inventory_df: DataFrame, stock_column: str, average_daily_
         .when(F.col("days_of_cover") < 7, "MEDIUM")
         .otherwise("LOW"),
     )
+
+
+# Revenue per store in fixed (tumbling) time windows; the watermark bounds how late an event may arrive
+def windowed_store_sales(sales_df: DataFrame, window_duration: str, watermark_delay: str) -> DataFrame:
+    return (
+        sales_df
+        .withWatermark("event_time", watermark_delay)
+        .groupBy(F.window("event_time", window_duration).alias("time_window"), "store_id")
+        .agg(
+            F.count("*").alias("sale_count"),
+            F.sum("quantity").alias("units_sold"),
+            F.sum("sales_amount").alias("revenue"),
+        )
+        .select(
+            F.col("time_window.start").alias("window_start"),
+            F.col("time_window.end").alias("window_end"),
+            "store_id",
+            "sale_count",
+            "units_sold",
+            "revenue",
+        )
+    )
