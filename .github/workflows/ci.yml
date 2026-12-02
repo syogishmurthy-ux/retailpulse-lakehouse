@@ -1,0 +1,51 @@
+# CI: runs on every pull request. A red check blocks the merge.
+name: ci
+
+on:
+  # Every PR, including stacked PRs whose base is another feature branch
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # Spark needs Java; tests run on a local Spark session, no Databricks needed
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements-dev.txt
+
+      - name: Lint
+        run: ruff check .
+
+      - name: Unit tests
+        run: pytest -q
+
+  validate-bundle:
+    runs-on: ubuntu-latest
+    needs: test
+    env:
+      DATABRICKS_HOST: ${{ secrets.DATABRICKS_HOST }}
+      DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: databricks/setup-cli@main
+
+      # Skipped until the Databricks secrets are added to the repo
+      - name: Validate bundle for every environment
+        if: env.DATABRICKS_HOST != ''
+        run: |
+          for target in dev sit preprod prod; do
+            databricks bundle validate --target "$target"
+          done
