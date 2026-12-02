@@ -1,4 +1,4 @@
-# RetailPulse: source-to-target mapping
+# RetailPulse: source-to-target mapping (v2)
 
 How every field travels from source to gold. "→" means "becomes". Bronze always keeps the source fields unchanged and adds three audit columns:
 
@@ -26,6 +26,7 @@ How every field travels from source to gold. "→" means "becomes". Bronze alway
 | (derived) | | `sale_date` DATE | `sale_date_key` INT | `to_date(event_time)` → `yyyyMMdd` |
 | `payment_type` | string | `payment_type` | `payment_type` | As is |
 | `promo_code` | string, from batch 4 | `promo_code` | `promo_code` | Null for earlier batches (schema drift) |
+| `loyalty_phone` | string, ~30% filled | `loyalty_phone` (**PII**, tagged, masked) | **not carried** | Data minimisation: PII stops at silver. Mask shows last 4 digits unless the user is in `pii_readers` |
 | (lookup) | | | `product_version_key`, `category`, `list_price` | From `dim_product` where `effective_from ≤ event_time < effective_to` |
 | `_ingested_at` | | `_ingested_at` | | Kept for lineage |
 
@@ -50,6 +51,22 @@ How every field travels from source to gold. "→" means "becomes". Bronze alway
 | (next change) | `valid_to` | `effective_to` | `changed_at` of the next version; open rows → `9999-12-31` in gold |
 | (derived) | `is_current` | `is_current` | True for the latest non-deleted version |
 | (derived) | | `product_version_key` | `product_id || '-' || sequence_number` |
+
+---
+
+### 2a. Product changes from Postgres via Debezium (real CDC source)
+
+**Source:** Kafka topic `retailpulse.public.products` → `kafka_to_landing.py` → same `landing/raw/product_changes/` folder
+
+| Debezium field | `product_changes` field | Rule (`src/retailpulse/cdc.py`) |
+|---|---|---|
+| `op` = `c` / `r` | `operation` = INSERT | `r` = row from the initial snapshot |
+| `op` = `u` | `operation` = UPDATE | uses the `after` image |
+| `op` = `d` | `operation` = DELETE | uses the `before` image; `unit_price` = null |
+| `source.lsn` | `sequence_number` | WAL position, always increasing |
+| `source.ts_ms` | `changed_at` | epoch ms → ISO-8601 UTC |
+| `after.*` / `before.*` | `product_id`, `product_name`, `category`, `supplier_id`, `unit_price` | as is |
+| tombstone (null value) | dropped | follows every DELETE for Kafka log compaction |
 
 ---
 
@@ -92,10 +109,35 @@ How every field travels from source to gold. "→" means "becomes". Bronze alway
 | `supplier_delivery_performance` | supplier | `delivered_shipment_count`, `on_time_shipment_count`, `on_time_percentage`, `average_delay_hours_when_late` | `silver.shipments_current` + `dim_supplier` |
 | `inventory_stockout_risk` | store × product | `stock_on_hand` = 150 + received − sold, `average_daily_units` (last 7 days), `days_of_cover`, `stockout_risk` (HIGH < 3, MEDIUM < 7, else LOW) | `fact_sales` + `silver.shipments_current` |
 
+## 5a. Real-time, features and ops tables
+
+| Table | Grain | Built from | Columns and rules |
+|---|---|---|---|
+| `gold.sales_5min_by_store` | store × 5-minute window | `silver.sales_events` stream (notebook 07) | `window_start`, `window_end`, `sale_count`, `units_sold`, `revenue`; watermark 3 h; append mode (final rows only) |
+| `gold.demand_features` | store × product × day (PK) | `gold.fact_sales` (notebook 10) | `units_sold`, `average_unit_price`, `had_promotion`, `units_sold_previous_day`, `units_sold_same_day_last_week`, `average_units_previous_seven_days` (previous 7 rows only), `day_of_week`, `is_weekend` |
+| `ops.quarantine_sales_events` | rejected sale event | notebook 04 | source columns + `failed_rules`, `_source_file`, `quarantined_at` |
+| `ops.data_quality_results` | check × run | notebook 08 | `dataset`, `check_name`, `check_type`, `severity`, `passed`, `observed`, `run_id`, `checked_at` |
+| `ops.performance_results` | experiment variant × run | notebook 06 | `experiment`, `variant`, `seconds`, `note`, `row_count`, `measured_at` |
+| `ops.region_access` | user × region | notebook 09 | drives the `gold.daily_store_sales` row filter |
+
+## 5b. The same tables on other platforms
+
+| Databricks | dbt (`dbt_*` schemas) | BigQuery | Snowflake |
+|---|---|---|---|
+| `silver.sales_events` | `stg_sales_events` | `retailpulse_silver.sales_events` (partition `sale_date`, cluster `store_id, product_id`) | `silver.sales_events` (Stream + Task) |
+| `silver.product_history` | `stg_product_versions`, `product_price_snapshot` | `retailpulse_silver.product_history` | `silver.product_history` (dynamic table) |
+| `silver.shipments_current` | `stg_shipments` | `retailpulse_silver.shipments_current` | n/a |
+| `gold.dim_product` | `dim_product` | `retailpulse_gold.dim_product` | n/a |
+| `gold.fact_sales` | `fct_sales` (incremental) | `retailpulse_gold.fact_sales` | n/a |
+| `gold.daily_store_sales` | `daily_store_sales` | `retailpulse_gold.daily_store_sales` | `gold.daily_store_sales` (dynamic table) |
+| `gold.sales_5min_by_store` | n/a | `retailpulse_gold.sales_5min_by_store` (from Beam) | n/a |
+
 ## 6. Reconciliation checks
 
 | Check | Expected | Where |
 |---|---|---|
 | `SUM(silver.sales_events.sales_amount)` = `SUM(gold.fact_sales.sales_amount)` | equal | last cell of notebook 05 |
-| silver sales + quarantine ≥ distinct bronze `sale_event_id` | true | add in Level 3 data tests |
-| one `is_current = true` row per product in `product_history` | true | add in Level 3 data tests |
+| contracts: schema, not-null, unique, rules, freshness, volume | all critical checks pass | notebook 08 (job stops otherwise) |
+| dbt `assert_gold_revenue_matches_silver` | returns 0 rows | `dbt build` |
+| Airflow `check_silver_freshness`, `check_gold_reconciles` | `assert_true` passes | `retailpulse_daily` DAG |
+| BigQuery revenue reconciliation | `revenue_matches = true` | last statement of `02_gold.sql` |
