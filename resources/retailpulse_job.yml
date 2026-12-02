@@ -45,9 +45,18 @@ resources:
             base_parameters:
               environment: ${var.environment}
 
-        - task_key: gold_build
+        # Contract checks sit between silver and gold: a broken contract stops gold from being rebuilt
+        - task_key: validate_silver_contracts
           depends_on:
             - task_key: silver_transform
+          notebook_task:
+            notebook_path: ../notebooks/08_data_monitoring.py
+            base_parameters:
+              environment: ${var.environment}
+
+        - task_key: gold_build
+          depends_on:
+            - task_key: validate_silver_contracts
           notebook_task:
             notebook_path: ../notebooks/05_gold.sql
             base_parameters:
