@@ -1,0 +1,20 @@
+name: retailpulse
+version: "1.0.0"
+config-version: 2
+profile: retailpulse
+
+model-paths: ["models"]
+snapshot-paths: ["snapshots"]
+test-paths: ["tests"]
+
+models:
+  retailpulse:
+    # Staging: one view per source table, renamed and typed, no business logic
+    staging:
+      +materialized: view
+      +schema: dbt_staging
+    # Marts: the star schema and business tables
+    marts:
+      +materialized: table
+      +schema: dbt_gold
+

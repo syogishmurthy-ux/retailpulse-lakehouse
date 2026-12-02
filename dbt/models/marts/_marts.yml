@@ -1,0 +1,23 @@
+version: 2
+
+models:
+  - name: dim_product
+    description: One row per product version (SCD Type 2)
+    columns:
+      - name: product_version_key
+        data_tests: [unique, not_null]
+  - name: fct_sales
+    description: "Grain: one row per sale event"
+    columns:
+      - name: sale_event_id
+        data_tests: [unique, not_null]
+      - name: product_version_key
+        description: Null only if the product was deleted before the sale
+  - name: daily_store_sales
+    description: "Grain: store x day"
+  - name: supplier_delivery_performance
+    description: "Grain: supplier"
+    columns:
+      - name: on_time_percentage
+        data_tests:
+          - not_null
