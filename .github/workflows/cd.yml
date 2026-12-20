@@ -1,11 +1,9 @@
-# CD: every merge to main deploys to dev automatically, then waits for a human
-# approval before each higher environment (Dev -> SIT -> Pre-prod -> Prod).
+# CD: started by hand from the Actions tab, never by a merge. It deploys to dev, then SIT, Pre-prod and Prod.
+# Add required reviewers to every environment before the first run, or it will go straight through.
 # Approvals come from GitHub Environments: Settings -> Environments -> add "required reviewers".
 name: cd
 
 on:
-  push:
-    branches: [main]
   workflow_dispatch:
 
 concurrency:
