@@ -39,8 +39,10 @@ class LocalConfig(config.ProjectConfig):
 project_config = LocalConfig(catalog="spark_catalog")
 config.config_for = lambda environment: project_config
 
+# Google's mirror of Maven Central is a fallback, because Central sometimes refuses shared CI runners
 spark = configure_spark_with_delta_pip(
     SparkSession.builder.master("local[2]")
+    .config("spark.jars.repositories", "https://maven-central.storage-download.googleapis.com/maven2/")
     .config("spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension")
     .config("spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog")
     .config("spark.sql.sources.default", "delta")
