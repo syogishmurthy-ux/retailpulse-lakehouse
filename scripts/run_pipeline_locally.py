@@ -135,10 +135,10 @@ check("raw sales rows read", one_value("SELECT COUNT(*) FROM bronze.sales_events
 check("silver sales, deduplicated and valid", one_value("SELECT COUNT(*) FROM silver.sales_events"), len(valid_sales))
 check("quarantined rows", one_value("SELECT COUNT(*) FROM ops.quarantine_sales_events"),
       sum(1 for row in raw_sales if not row["store_id"] or row["quantity"] <= 0))
-check("silver shipments keep the newest status",
-      {row.shipment_id: row.status for row in spark.table("silver.shipments_current").collect()} == {key: row["status"] for key, row in newest_status.items()}, True)
-check("current product prices match the source",
-      {row.product_id: float(row.unit_price) for row in spark.table("silver.product_history").filter("is_current").collect()} == generator.current_product_prices, True)
+shipment_status = {row.shipment_id: row.status for row in spark.table("silver.shipments_current").collect()}
+current_prices = {row.product_id: float(row.unit_price) for row in spark.table("silver.product_history").filter("is_current").collect()}
+check("silver shipments keep the newest status", shipment_status == {key: row["status"] for key, row in newest_status.items()}, True)
+check("current product prices match the source", current_prices == generator.current_product_prices, True)
 check("gold fact rows", one_value("SELECT COUNT(*) FROM gold.fact_sales"), len(valid_sales))
 check("gold revenue in paise", int(one_value("SELECT SUM(sales_amount) FROM gold.fact_sales") * 100), expected_revenue)
 check("sales without a product version", one_value("SELECT COUNT(*) FROM gold.fact_sales WHERE product_version_key IS NULL"), 0)
