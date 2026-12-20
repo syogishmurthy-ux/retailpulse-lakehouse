@@ -27,7 +27,7 @@ The row counts match. The data does not: 190 of 5,025 keys have a problem.
 |---|---|---|---|
 | P00004 | unit_price | 69.99 | 70.99 |
 | P00005 | unit_price | 713.68 | 714.68 |
-| P00079 | unit_of_measure | litre | None |
-| P00128 | unit_of_measure | litre | None |
+| P00079 | unit_of_measure | litre | (empty) |
+| P00128 | unit_of_measure | litre | (empty) |
 | P00318 | category | dairy | unknown |
 | P00389 | category | personal_care | unknown |

@@ -27,7 +27,7 @@ labels, columns = count_by_label(reconciled), count_by_column(reconciled)
 examples = []
 for column in sorted(columns, key=columns.get, reverse=True):
     mismatched_rows = reconciled.filter(f"array_contains(mismatched_columns, '{column}')").orderBy("product_id").limit(2).collect()
-    examples += [(row["product_id"], column, row["source_values"][column], row["target_values"][column]) for row in mismatched_rows]
+    examples += [(row["product_id"], column, row["source_values"][column], row["target_values"][column] or "(empty)") for row in mismatched_rows]
 
 key_count = sum(labels.values())
 report = [
@@ -41,7 +41,7 @@ report = [
     "| Field | Keys that differ |", "|---|---|",
     *[f"| {column} | {columns[column]} |" for column in sorted(columns, key=columns.get, reverse=True)], "",
     "| Product | Field | Legacy value | New value |", "|---|---|---|---|",
-    *[f"| {product_id} | {column} | {old_value} | {'(empty)' if new_value is None else new_value} |" for product_id, column, old_value, new_value in examples], "",
+    *[f"| {product_id} | {column} | {old_value} | {new_value} |" for product_id, column, old_value, new_value in examples], "",
 ]
 with open(os.path.join(REPOSITORY_ROOT, "docs", "sample_reconciliation_report.md"), "w") as report_file:
     report_file.write("\n".join(report))
