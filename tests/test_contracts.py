@@ -10,6 +10,7 @@ from retailpulse.contracts import (
     check_schema,
     check_volume,
     has_critical_failure,
+    load_contract,
 )
 
 CONTRACT = {
@@ -72,3 +73,11 @@ def test_volume_flags_big_drops_as_warning_not_critical():
     assert result.severity == "warning"
     assert not has_critical_failure([result])
     assert check_volume(950, [1000, 1100, 900], CONTRACT)[0].passed
+
+
+# An unquoted decimal(10,2) in YAML is silently cut at the comma, so check the real files
+def test_contract_files_keep_full_decimal_types():
+    contract = load_contract("contracts/silver_sales_events.yml")
+    declared_types = str(contract)
+    assert "decimal(10,2)" in declared_types
+    assert "decimal(12,2)" in declared_types
