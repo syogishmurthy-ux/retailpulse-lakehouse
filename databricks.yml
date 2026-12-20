@@ -1,0 +1,49 @@
+# Databricks Asset Bundle: the whole deployment described as code.
+# One command deploys the same job + pipeline to any environment:
+#   databricks bundle deploy --target dev
+# Environments share one Free Edition workspace and are isolated by catalog.
+# The workspace URL comes from the DATABRICKS_HOST environment variable (set in CI as a secret).
+
+bundle:
+  name: retailpulse
+
+include:
+  - resources/*.yml
+
+variables:
+  environment:
+    description: Environment name passed to every notebook
+  catalog:
+    description: Unity Catalog catalog for this environment
+
+targets:
+  dev:
+    mode: development
+    default: true
+    variables:
+      environment: dev
+      catalog: retailpulse_dev
+
+  sit:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/sit
+    variables:
+      environment: sit
+      catalog: retailpulse_sit
+
+  preprod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/preprod
+    variables:
+      environment: preprod
+      catalog: retailpulse_preprod
+
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/prod
+    variables:
+      environment: prod
+      catalog: retailpulse_prod

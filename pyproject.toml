@@ -18,3 +18,8 @@ select = ["E", "F", "I", "B"]
 [tool.ruff.lint.per-file-ignores]
 # Databricks injects spark and dbutils at runtime
 "pipelines/*" = ["F821"]
+"notebooks/*" = ["F821", "E402", "E501"]
+
+[tool.ruff.lint.isort]
+# The airflow/ folder in this repo holds DAGs; the "airflow" import is the third-party package
+known-third-party = ["airflow"]

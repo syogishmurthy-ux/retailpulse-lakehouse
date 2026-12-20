@@ -1,0 +1,17 @@
+# Single-container Airflow for learning (standalone = scheduler + webserver + SQLite metadata DB)
+# Start:  docker compose -f airflow/docker-compose.yml up -d   → http://localhost:8081 (login printed in: docker logs retailpulse-airflow)
+services:
+  airflow:
+    image: apache/airflow:2.10.4-python3.11
+    container_name: retailpulse-airflow
+    command: standalone
+    environment:
+      _PIP_ADDITIONAL_REQUIREMENTS: apache-airflow-providers-databricks==6.13.0
+      AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+      # Databricks connection from environment: set DATABRICKS_HOST and DATABRICKS_TOKEN in your shell first
+      AIRFLOW_CONN_DATABRICKS_DEFAULT: '{"conn_type": "databricks", "host": "${DATABRICKS_HOST}", "password": "${DATABRICKS_TOKEN}", "extra": {"http_path": "${DATABRICKS_SQL_HTTP_PATH}"}}'
+      AIRFLOW_VAR_RETAILPULSE_JOB_ID: "${RETAILPULSE_JOB_ID}"
+      AIRFLOW_VAR_RETAILPULSE_CATALOG: retailpulse_dev
+    ports: ["8081:8080"]
+    volumes:
+      - ./dags:/opt/airflow/dags

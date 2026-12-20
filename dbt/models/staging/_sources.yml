@@ -1,0 +1,17 @@
+version: 2
+
+sources:
+  - name: silver
+    schema: silver
+    tables:
+      - name: sales_events
+        # dbt source freshness: warn after 26h without new rows, error after 48h
+        config:
+          loaded_at_field: _ingested_at
+          freshness:
+            warn_after: {count: 26, period: hour}
+            error_after: {count: 48, period: hour}
+      - name: product_history
+      - name: shipments_current
+      - name: stores
+      - name: suppliers

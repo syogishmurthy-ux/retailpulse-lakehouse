@@ -1,0 +1,15 @@
+dataset: silver.shipments_current
+version: 1
+owner: data-engineering (Yogish S)
+consumers: [gold.supplier_delivery_performance, gold.inventory_stockout_risk]
+
+schema:
+  - {name: shipment_id, type: string, nullable: false, unique: true}
+  - {name: supplier_id, type: string, nullable: false}
+  - {name: status, type: string, nullable: false}
+  - {name: status_time, type: timestamp, nullable: false}
+  - {name: expected_at, type: timestamp, nullable: false}
+
+quality:
+  - {name: status_known, sql: "status IN ('SHIPPED', 'IN_TRANSIT', 'DELIVERED')", severity: critical}
+  - {name: delivered_has_time, sql: "status <> 'DELIVERED' OR delivered_at IS NOT NULL", severity: critical}

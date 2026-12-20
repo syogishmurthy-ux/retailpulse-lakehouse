@@ -1,0 +1,11 @@
+# dbt's own SCD2: each run compares current prices to the last snapshot and closes changed rows.
+# Compare with the MERGE in notebook 04 and AUTO CDC in the pipeline: three ways to build the same history.
+snapshots:
+  - name: product_price_snapshot
+    relation: ref('stg_current_product_prices')
+    config:
+      schema: dbt_snapshots
+      unique_key: product_id
+      strategy: check
+      check_cols: [list_price, category, supplier_id]
+      hard_deletes: invalidate

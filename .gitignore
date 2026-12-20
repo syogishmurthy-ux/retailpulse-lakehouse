@@ -8,3 +8,7 @@ spark-warehouse/
 metastore_db/
 derby.log
 .env
+dbt/target/
+dbt/logs/
+dbt/dbt_packages/
+data/
