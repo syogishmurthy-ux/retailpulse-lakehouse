@@ -1,8 +1,9 @@
 # RetailPulse: a retail and supply-chain lakehouse
 
-An end-to-end data platform for a 25-store retail chain, built on **Databricks (Free Edition)** with
-**Unity Catalog, Auto Loader, Delta Lake, Lakeflow Declarative Pipelines, Asset Bundles and GitHub Actions**,
-plus **Kafka + Debezium CDC, Airflow, dbt, BigQuery, Apache Beam / Dataflow and Snowflake** implementations of the same model.
+[![ci](https://github.com/syogishmurthy-ux/retailpulse-lakehouse/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/syogishmurthy-ux/retailpulse-lakehouse/actions/workflows/ci.yml)
+
+A learning project: a data platform for a made-up 25-store retail chain, designed for **Databricks** with PySpark, Delta Lake and SQL.
+All data is simulated. The [status table](#status-what-is-proven-and-what-is-not) says what has been run and what has only been written.
 
 It answers three business questions:
 
@@ -45,10 +46,18 @@ flowchart LR
     S1 & S2 & S3 --> F & D --> A
 ```
 
-The same flow exists twice, on purpose:
+The same flow is written twice, to compare the two styles:
 
-- **Notebooks 01–05**: built by hand (MERGE, checkpoints, SCD2 SQL), so you understand the mechanics.
-- **`pipelines/retailpulse_pipeline.py`**: the declarative Lakeflow version (expectations, AUTO CDC, materialized views), which is how you'd run it in production.
+- **Notebooks 01–05**: step by step (MERGE, checkpoints, SCD2 SQL), so every mechanism is visible.
+- **`pipelines/retailpulse_pipeline.py`**: the declarative Lakeflow version (expectations, AUTO CDC, materialized views).
+
+## Reconciliation: do two copies really match?
+
+`src/retailpulse/reconcile.py` joins two copies of a table on the business key, compares every field and gives each key one label:
+matched, mismatched, missing on one side, or duplicated.
+
+In the [sample report](docs/sample_reconciliation_report.md), both sides have 5,000 rows, yet 190 keys have a problem.
+A test plants those faults and checks that every one is found.
 
 ## Messy data, on purpose
 
@@ -72,8 +81,9 @@ pipelines/            Lakeflow Declarative Pipeline version
 resources/            job + pipeline definitions for the Asset Bundle
 databricks.yml        bundle with dev / sit / preprod / prod targets
 tests/                pytest on a local Spark session
-.github/workflows/    ci.yml (every PR), cd.yml (Dev → SIT → Pre-prod → Prod with approvals)
-docs/                 the course, the Git workflow, interview prep
+scripts/              end-to-end local run, sample reconciliation report
+.github/workflows/    ci.yml (every PR), cd.yml (Dev → SIT → Pre-prod → Prod, manual start)
+docs/                 design docs and learning notes
 ```
 
 ## Run it
@@ -97,29 +107,40 @@ pip install -r requirements-dev.txt
 pytest -q
 ```
 
+**The whole pipeline on your laptop** (needs Java 17)
+```bash
+pip install -r requirements-dev.txt -r requirements-integration.txt
+python scripts/run_pipeline_locally.py
+```
+
 ## Assumptions
 
 - Every store starts with 150 units of every product (we have no opening-stock feed).
 - Environments share one Free Edition workspace and are separated by catalog (`retailpulse_dev`, `_sit`, `_preprod`, `_prod`). In a company each would be its own workspace.
 
-## Roadmap
+## Status: what is proven and what is not
 
-- [x] Bronze / Silver / Gold with notebooks
-- [x] Lakeflow pipeline with expectations and AUTO CDC
-- [x] CI (tests on every PR) and CD (4 environments with approvals)
-- [x] Performance lab: skew, salting, broadcast joins, AQE, small files, liquid clustering (`notebooks/06`)
-- [x] Real CDC: Postgres → Debezium → Kafka → Databricks (`local/`)
-- [x] Real-time 5-minute windows with watermarks (`notebooks/07`, `local/streaming`)
-- [x] Airflow: daily DAG with data checks, idempotent backfill DAG (`airflow/`)
-- [x] dbt: staging, incremental marts, snapshot, tests (`dbt/`)
-- [x] Data contracts + monitoring with a circuit breaker (`contracts/`, `notebooks/08`)
-- [x] Governance: PII masking, row filters, tags, lineage (`notebooks/09`)
-- [x] BigQuery: partitioning, clustering, cost lab (`bigquery/`)
-- [x] Apache Beam / Dataflow streaming (`beam/`)
-- [x] Snowflake: Streams, Tasks, Dynamic Tables, Time Travel (`snowflake/`)
-- [x] Demand feature table + baseline forecast + dashboard (`notebooks/10`, `dashboards/`)
-- [ ] Run BigQuery and Snowflake SQL end to end in the trials
-- [ ] Incremental gold, calendar spine for features (see architecture §9)
+| Part | Status |
+|---|---|
+| Silver and gold notebooks (04, 05), contract checks (08) | Run end to end in CI on every pull request, on local Spark with Delta Lake |
+| Transforms, generator, contracts, reconciliation | Unit-tested in CI |
+| Beam pipeline | Has its own test, not part of CI |
+| Auto Loader ingestion, Lakeflow pipeline, performance lab, governance, features | Written, not yet run on Databricks |
+| Kafka + Debezium, Airflow, dbt | Written, not yet run end to end |
+| BigQuery and Snowflake SQL | Written, not yet run |
+| Deployment (Asset Bundle, `cd.yml`) | Written, started by hand only, not yet deployed |
+
+The CI run (`scripts/run_pipeline_locally.py`) feeds five daily batches through the real notebooks. It then compares the results with
+answers worked out separately from the raw files, and replays a file to prove revenue does not change.
+
+**What the first end-to-end run caught:** an unquoted `decimal(10,2)` in a YAML contract was cut off at the comma, so the quality gate
+failed correct data. Unit tests had not noticed, because they used a contract written in Python.
+
+## Next
+
+- [ ] First full run on Databricks, with measured numbers from the performance lab
+- [ ] Run the BigQuery and Snowflake SQL in trial accounts
+- [ ] Incremental gold, and a calendar spine for the features (see [architecture](docs/architecture.md), section 9)
 
 ## Documentation
 
@@ -132,6 +153,6 @@ pytest -q
 | [docs/onboarding_and_ownership.md](docs/onboarding_and_ownership.md) | a new engineer taking over: setup, runbook, ownership |
 | [docs/course.md](docs/course.md) | the Dec 2026 learning plan |
 | [docs/git_workflow.md](docs/git_workflow.md) | branches, PRs, CI/CD, approvals |
-| [docs/system_design_1000_stores.md](docs/system_design_1000_stores.md) | interview system-design practice |
-| [docs/interview_prep.md](docs/interview_prep.md) | defend the project |
+| [docs/system_design_1000_stores.md](docs/system_design_1000_stores.md) | scaling the design to 1,000 stores |
+| [docs/interview_prep.md](docs/interview_prep.md) | self-test questions |
 | [docs/local_stack.md](docs/local_stack.md), [docs/airflow.md](docs/airflow.md), `dbt/`, `bigquery/`, `snowflake/`, `beam/` READMEs | per-module lessons |

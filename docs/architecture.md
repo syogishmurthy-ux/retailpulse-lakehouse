@@ -107,7 +107,7 @@ Not in the job (run on demand): `06_performance_lab`, `07_realtime_windows`, the
 ```mermaid
 flowchart LR
     BR["feature branch"] -->|"PR: ruff + pytest + bundle validate"| MAIN["main"]
-    MAIN -->|auto| DEV["dev"] -->|approval| SIT["SIT + full job run"] -->|approval| PRE["Pre-prod"] -->|approval| PROD["Prod"]
+    MAIN -->|manual start| DEV["dev"] -->|approval| SIT["SIT + full job run"] -->|approval| PRE["Pre-prod"] -->|approval| PROD["Prod"]
 ```
 
 - One catalog per environment (`retailpulse_dev / _sit / _preprod / _prod`) in one Free Edition workspace.

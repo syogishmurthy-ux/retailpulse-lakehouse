@@ -69,7 +69,7 @@ databricks bundle run retailpulse_daily --target dev
 1. Branch from `main`: `feature/...`, `fix/...`, `ci/...`, `docs/...` (see [git_workflow.md](git_workflow.md)).
 2. Change code **and** tests **and** docs in the same PR.
 3. CI must be green (ruff, pytest, bundle validate).
-4. Review, merge, then dev deploys automatically.
+4. Review, merge, then start the `cd` workflow by hand from the Actions tab.
 5. Approve SIT (the full job runs there), then Pre-prod, then Prod.
 6. Never edit prod tables or jobs by hand. If you must hotfix, it still goes through a `fix/` PR.
 

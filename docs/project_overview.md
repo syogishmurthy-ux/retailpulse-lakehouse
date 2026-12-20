@@ -1,7 +1,7 @@
 # RetailPulse: project overview
 
 ## In one line
-A production-style lakehouse for a retail chain that turns messy till, supplier and product data into trusted daily answers, built, tested and deployed the way product companies do it.
+A learning project: a lakehouse for a made-up retail chain that turns messy till, supplier and product data into trusted daily answers.
 
 ## The problem
 A 25-store chain gets data from three systems that don't agree with each other:
@@ -44,9 +44,9 @@ Details: [architecture.md](architecture.md) · field by field: [data_mapping.md]
 ## What makes it more than a tutorial project
 
 - **Real data problems, on purpose:** duplicates, late events, out-of-order CDC, replays, schema drift, bad rows.
-- **Built twice:** by hand (to understand) and declaratively (to run).
-- **Tested:** transformation logic is in pure functions with unit tests that run in CI.
-- **Deployed like production:** four environments, infrastructure as code, approval gates, the same artifact promoted.
+- **Written twice:** step by step and declaratively, to compare the two.
+- **Tested:** unit tests plus an end-to-end run of the silver and gold notebooks, both in CI.
+- **Set up for deployment:** four environments defined as code. Not deployed yet.
 - **Reconciled:** gold revenue is checked against silver on every run.
 
 ## Repository map
@@ -61,15 +61,9 @@ Details: [architecture.md](architecture.md) · field by field: [data_mapping.md]
 | `.github/workflows/` | CI and CD |
 | `docs/` | this overview, architecture, mapping, course, Git workflow, free stack, interview prep |
 
-## Status (Dec 2026)
+## Status
 
-| Milestone | Status |
-|---|---|
-| Repo, CI, 24 unit tests (+1 Beam test run separately) | ✅ |
-| Core notebooks 01–05, Lakeflow pipeline, bundle + CD | ✅ written, ⏳ first run in Databricks |
-| Performance, real-time, contracts, governance, features (06–10) | ✅ written, ⏳ first run |
-| Kafka + Debezium, Airflow, dbt (parsed), Beam (tested locally) | ✅ |
-| BigQuery and Snowflake SQL | ✅ written, ⏳ not yet executed |
+See the [status table in the README](../README.md#status-what-is-proven-and-what-is-not).
 
 Taking over the project? Start with [onboarding_and_ownership.md](onboarding_and_ownership.md).
 
